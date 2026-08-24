@@ -6,6 +6,18 @@ trustPolicy: no-downgrade
 packages:
   - fixtures/*
 
+# @typescript-eslint v8 ships ts-api-utils@2.5.0, which reads `ts.TypeFlags` and
+# throws on load under TypeScript 7. Pin to 6 until that chain supports it.
+# Both entries are needed: the override must be an exact version to clamp
+# (a range loses to the manifest), and ignoreDependencies keeps `pnpm update -L`
+# from rewriting the spec to ^7 behind the override's back.
+overrides:
+  typescript: 6.0.3
+
+updateConfig:
+  ignoreDependencies:
+    - typescript
+
 onlyBuiltDependencies:
   - simple-git-hooks
 

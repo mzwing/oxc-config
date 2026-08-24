@@ -3,13 +3,15 @@ import type { OxfmtConfig, SortImportsConfig } from 'oxfmt'
 import { GLOB_EXCLUDE } from './globs.ts'
 
 type KnownOxfmtConfig = {
-  [Key in keyof OxfmtConfig as string extends Key
-    ? never
-    : number extends Key
+  [
+    Key in keyof OxfmtConfig as string extends Key
       ? never
-      : symbol extends Key
+      : number extends Key
         ? never
-        : Key]: OxfmtConfig[Key]
+        : symbol extends Key
+          ? never
+          : Key
+  ]: OxfmtConfig[Key]
 }
 
 export type OxfmtOptions = Omit<KnownOxfmtConfig, 'ignorePatterns'> & {

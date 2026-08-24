@@ -88,7 +88,7 @@ describe('cli migration', () => {
     expect(formatConfig).toContain('svelte: true')
     expect(pkg.devDependencies?.['@eslint-react/eslint-plugin']).toBe('^5.9.2')
     expect(pkg.devDependencies?.['@mzwing/oxc-config']).toBe(`^${version}`)
-    expect(pkg.devDependencies?.oxfmt).toBe('^0.59.0')
+    expect(pkg.devDependencies?.oxfmt).toBe('^0.64.0')
     expect(pkg.devDependencies?.oxlint).toBe('^1.75.0')
     expect(pkg.devDependencies?.['oxlint-tsgolint']).toBe('^7.0.2001')
     expect(pkg.devDependencies?.svelte).toBe('^5.0.0')
