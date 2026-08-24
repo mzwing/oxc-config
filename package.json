@@ -1,6 +1,6 @@
 {
   "name": "@mzwing/oxc-config",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Opinionated Oxlint and Oxfmt configuration building on the top of @antfu/eslint-config",
   "keywords": [
     "oxc",
