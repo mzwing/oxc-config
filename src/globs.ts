@@ -1,15 +1,17 @@
-export const GLOB_SRC = '**/*.{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}'
+export const SRC_EXTENSIONS = '{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}'
+
+export const GLOB_SRC = `**/*.${SRC_EXTENSIONS}`
 export const GLOB_JSX = '**/*.{jsx,mjsx,cjsx}'
 export const GLOB_TS = '**/*.{ts,mts,cts}'
 export const GLOB_TSX = '**/*.{tsx,mtsx,ctsx}'
 export const GLOB_VUE = '**/*.vue'
 
 export const GLOB_TESTS = [
-  '**/__tests__/**/*.{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}',
-  '**/*.spec.{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}',
-  '**/*.test.{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}',
-  '**/*.bench.{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}',
-  '**/*.benchmark.{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}',
+  `**/__tests__/**/*.${SRC_EXTENSIONS}`,
+  `**/*.spec.${SRC_EXTENSIONS}`,
+  `**/*.test.${SRC_EXTENSIONS}`,
+  `**/*.bench.${SRC_EXTENSIONS}`,
+  `**/*.benchmark.${SRC_EXTENSIONS}`,
 ]
 
 export const GLOB_EXCLUDE = [

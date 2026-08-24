@@ -3,7 +3,7 @@ import { StaleGuardRecorder } from 'tsdown-stale-guard'
 
 export default defineConfig({
   entry: {
-    cli: 'src/cli.ts',
+    cli: 'src/cli/index.ts',
     index: 'src/index.ts',
     'js-plugins/*': 'src/js-plugins/*.ts',
     oxfmt: 'src/oxfmt.ts',

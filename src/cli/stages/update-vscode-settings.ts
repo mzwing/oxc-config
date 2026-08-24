@@ -6,13 +6,25 @@ import process from 'node:process'
 import * as p from '@clack/prompts'
 import c from 'ansis'
 import { applyEdits, modify, parse } from 'jsonc-parser'
-import { vscodeCodeActions, vscodeSettings } from '../constants.js'
 
 const formattingOptions = {
   eol: '\n',
   insertSpaces: true,
   tabSize: 2,
 }
+
+const vscodeSettings = {
+  'editor.defaultFormatter': 'oxc.oxc-vscode',
+  'editor.formatOnSave': true,
+  'eslint.enable': false,
+  'prettier.enable': false,
+  'oxc.enable': true,
+} as const
+
+const vscodeCodeActions = {
+  'source.fixAll.oxc': 'explicit',
+  'source.organizeImports': 'never',
+} as const
 
 export async function updateVscodeSettings(result: MigrationOptions): Promise<void> {
   if (!result.updateVscodeSettings) return

@@ -17,11 +17,11 @@ interface FlatGitignoreOptions {
   strict?: boolean
 }
 
-interface OptionsNode {
+export interface OptionsNode {
   jsPlugin?: boolean
 }
 
-interface OptionsJSDoc {
+export interface OptionsJSDoc {
   jsPlugin?: boolean
 }
 

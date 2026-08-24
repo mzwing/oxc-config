@@ -2,6 +2,7 @@ import type { Ignores } from './types.ts'
 import type { OxfmtConfig, SortImportsConfig } from 'oxfmt'
 import { GLOB_EXCLUDE } from './globs.ts'
 
+/** Drops Oxfmt's index signatures so unknown keys are rejected instead of silently accepted. */
 type KnownOxfmtConfig = {
   [
     Key in keyof OxfmtConfig as string extends Key
@@ -45,19 +46,18 @@ export function oxfmt(options: OxfmtOptions = {}): OxfmtConfig {
     throw new TypeError('[@mzwing/oxc-config] Unsupported `ignorePatterns` option. Use `ignores` instead.')
   }
 
-  const { ignores = [], ...nativeOptions } = options
-  const ignorePatterns = typeof ignores === 'function' ? ignores([...GLOB_EXCLUDE]) : [...GLOB_EXCLUDE, ...ignores]
-  const sortImports =
-    nativeOptions.sortImports === undefined || nativeOptions.sortImports === true
-      ? defaultSortImports
-      : typeof nativeOptions.sortImports === 'object'
-        ? { ...defaultSortImports, ...nativeOptions.sortImports }
-        : false
+  const { ignores = [], sortImports = true, ...nativeOptions } = options
+  const resolvedSortImports =
+    typeof sortImports === 'object'
+      ? { ...defaultSortImports, ...sortImports }
+      : sortImports === false
+        ? false
+        : defaultSortImports
 
   return {
     ...oxfmtDefaults,
     ...nativeOptions,
-    ignorePatterns,
-    sortImports,
+    ignorePatterns: typeof ignores === 'function' ? ignores([...GLOB_EXCLUDE]) : [...GLOB_EXCLUDE, ...ignores],
+    sortImports: resolvedSortImports,
   }
 }

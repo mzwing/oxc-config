@@ -51,15 +51,19 @@ function prefixPattern(pattern: string, directory: string): string {
   return `${negated ? '!' : ''}${directory}/${value}`
 }
 
-function patternsFromFile(file: string, cwd: string, strict: boolean): string[] {
-  let content: string
-
+/** Reads an ignore file, reporting a missing or unreadable file only when the caller asked for strict resolution. */
+function readIgnoreFile(file: string, strict: boolean): string | undefined {
   try {
-    content = fs.readFileSync(file, 'utf8')
+    return fs.readFileSync(file, 'utf8')
   } catch (error) {
     if (strict) throw error
-    return []
+    return undefined
   }
+}
+
+function patternsFromFile(file: string, cwd: string, strict: boolean): string[] {
+  const content = readIgnoreFile(file, strict)
+  if (content === undefined) return []
 
   const relativeDirectory = path.relative(cwd, path.dirname(file)).replaceAll('\\', '/')
   const patterns: string[] = []
@@ -88,14 +92,8 @@ function patternsFromFile(file: string, cwd: string, strict: boolean): string[] 
 }
 
 function gitmodulePatterns(file: string, cwd: string, strict: boolean, prefixDirectory: boolean): string[] {
-  let content: string
-
-  try {
-    content = fs.readFileSync(file, 'utf8')
-  } catch (error) {
-    if (strict) throw error
-    return []
-  }
+  const content = readIgnoreFile(file, strict)
+  if (content === undefined) return []
 
   const relativeDirectory = path.relative(cwd, path.dirname(file)).replaceAll('\\', '/')
   const patterns: string[] = []
@@ -129,9 +127,7 @@ function resolveGitignorePatterns(option: OptionsConfig['gitignore']): string[] 
     : findUp('.gitmodules', cwd)
   const gitignoreFiles = new Set(
     options.files === undefined
-      ? defaultGitignore === undefined
-        ? []
-        : [defaultGitignore]
+      ? toArray(defaultGitignore)
       : toArray(options.files).map(file => path.resolve(cwd, file)),
   )
 
@@ -143,12 +139,9 @@ function resolveGitignorePatterns(option: OptionsConfig['gitignore']): string[] 
   if (strict && gitignoreFiles.size === 0) throw new Error('No .gitignore file found')
 
   const explicitGitmoduleFiles = options.filesGitModules !== undefined
-  const gitmoduleFiles =
-    options.filesGitModules === undefined
-      ? defaultGitmodules === undefined
-        ? []
-        : [defaultGitmodules]
-      : toArray(options.filesGitModules).map(file => path.resolve(cwd, file))
+  const gitmoduleFiles = explicitGitmoduleFiles
+    ? toArray(options.filesGitModules).map(file => path.resolve(cwd, file))
+    : toArray(defaultGitmodules)
 
   return [
     ...[...gitignoreFiles].flatMap(file => patternsFromFile(file, cwd, strict)),

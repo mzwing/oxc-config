@@ -1,8 +1,12 @@
 import type {
   OptionsConfig,
   OptionsE18e,
+  OptionsJSDoc,
+  OptionsJSX,
   OptionsJSXA11y,
+  OptionsNode,
   OptionsOverrides,
+  OptionsReact,
   OptionsRegExp,
   OptionsTypescript,
   OptionsUnicorn,
@@ -14,7 +18,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { GLOB_JSX, GLOB_SRC, GLOB_TESTS, GLOB_TS, GLOB_TSX, GLOB_VUE } from './globs.ts'
+import { GLOB_JSX, GLOB_SRC, GLOB_TESTS, GLOB_TS, GLOB_TSX, GLOB_VUE, SRC_EXTENSIONS } from './globs.ts'
 import { resolveIgnorePatterns } from './ignores.ts'
 import {
   antfuImportRules,
@@ -170,11 +174,8 @@ const vueGlobals = {
   watchEffect: 'readonly',
 } as const
 
-const sourceExtensions = '{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}'
-const reactRefreshAllowConstantExportPackages = ['vite']
 const remixPackages = ['@remix-run/node', '@remix-run/react', '@remix-run/serve', '@remix-run/dev']
 const reactRouterPackages = ['@react-router/node', '@react-router/react', '@react-router/serve', '@react-router/dev']
-const nextPackages = ['next']
 
 function normalizeRuleName(name: string): string {
   const exactAlias = legacyRuleAliases[name]
@@ -191,10 +192,8 @@ function normalizeRuleName(name: string): string {
   return name
 }
 
-function normalizeRules(rules: ReadonlyRuleMap | undefined, rename: boolean): DummyRuleMap | undefined {
-  if (rules === undefined) return undefined
-  if (!rename) return { ...rules } as DummyRuleMap
-
+/** Canonicalizes rule names, letting a name already written canonically win over an alias of the same rule. */
+function renameRuleNames(rules: ReadonlyRuleMap): DummyRuleMap {
   const entries = Object.entries(rules)
   const normalized: Record<string, unknown> = {}
 
@@ -209,9 +208,7 @@ function normalizeRules(rules: ReadonlyRuleMap | undefined, rename: boolean): Du
   return normalized as DummyRuleMap
 }
 
-function renameRulePrefix(rules: ReadonlyRuleMap | undefined, from: string, to: string): DummyRuleMap | undefined {
-  if (rules === undefined) return undefined
-
+function renameRulePrefix(rules: ReadonlyRuleMap, from: string, to: string): DummyRuleMap {
   return Object.fromEntries(
     Object.entries(rules).map(([name, value]) => [
       name.startsWith(`${from}/`) ? `${to}${name.slice(from.length)}` : name,
@@ -220,28 +217,13 @@ function renameRulePrefix(rules: ReadonlyRuleMap | undefined, from: string, to: 
   ) as DummyRuleMap
 }
 
-function mergeRules(defaults: ReadonlyRuleMap, rules: ReadonlyRuleMap | undefined, rename: boolean): DummyRuleMap {
-  return Object.assign({}, defaults, normalizeRules(rules, rename))
-}
-
 function optionObject<T extends object>(value: boolean | T | undefined, enabledByDefault: boolean): T | false {
   if (value === false || (value === undefined && !enabledByDefault)) return false
   return typeof value === 'object' ? value : ({} as T)
 }
 
-function addOverride(
-  overrides: OxlintOverride[],
-  files: string[],
-  rules: ReadonlyRuleMap,
-  userRules: ReadonlyRuleMap | undefined,
-  rename: boolean,
-  excludeFiles?: string[],
-): void {
-  overrides.push({
-    ...(excludeFiles === undefined ? {} : { excludeFiles }),
-    files,
-    rules: mergeRules(rules, userRules, rename),
-  })
+function requireJsPlugins(useJsPlugins: boolean, subject: string): void {
+  if (!useJsPlugins) throw new Error(`[@mzwing/oxc-config] ${subject} requires JS plugins.`)
 }
 
 const jsPluginSpecifiers = {
@@ -301,14 +283,14 @@ function loadUnicornRecommendedRules(): ReadonlyRuleMap {
 }
 
 function reactRefreshRule(): readonly [string, { allowConstantExport: boolean; allowExportNames: string[] }] {
-  const isUsingNext = nextPackages.some(packageName => isPackageExists(packageName))
+  const isUsingNext = isPackageExists('next')
   const isUsingRemix = remixPackages.some(packageName => isPackageExists(packageName))
   const isUsingReactRouter = reactRouterPackages.some(packageName => isPackageExists(packageName))
 
   return [
     'error',
     {
-      allowConstantExport: reactRefreshAllowConstantExportPackages.some(packageName => isPackageExists(packageName)),
+      allowConstantExport: isPackageExists('vite'),
       allowExportNames: [
         ...(isUsingNext
           ? [
@@ -417,59 +399,49 @@ function buildRegexpRules(options: OptionsRegExp): DummyRuleMap {
   )
 }
 
-function addDefaultDisables(
-  overrides: OxlintOverride[],
-  options: { antfu: boolean; comments: boolean; typescript: boolean },
-): void {
-  overrides.push(
+function defaultDisableOverrides(jsPlugins: boolean, typescript: boolean): OxlintOverride[] {
+  const disables: OxlintOverride[] = [
     {
       files: [`**/scripts/${GLOB_SRC}`],
       rules: {
-        ...(options.antfu ? { 'antfu/no-top-level-await': 'off' } : {}),
+        ...(jsPlugins ? { 'antfu/no-top-level-await': 'off' } : {}),
         'no-console': 'off',
-        ...(options.typescript ? { 'typescript/explicit-function-return-type': 'off' } : {}),
+        ...(typescript ? { 'typescript/explicit-function-return-type': 'off' } : {}),
       },
     },
     {
-      files: [`**/cli/${GLOB_SRC}`, `**/cli.${sourceExtensions}`],
+      files: [`**/cli/${GLOB_SRC}`, `**/cli.${SRC_EXTENSIONS}`],
       rules: {
-        ...(options.antfu ? { 'antfu/no-top-level-await': 'off' } : {}),
+        ...(jsPlugins ? { 'antfu/no-top-level-await': 'off' } : {}),
         'no-console': 'off',
       },
     },
     {
-      files: ['**/bin/**/*', `**/bin.${sourceExtensions}`],
-      rules: {
-        ...(options.antfu
-          ? {
-              'antfu/no-import-dist': 'off',
-              'antfu/no-import-node-modules-by-path': 'off',
-            }
-          : {}),
-      },
+      files: ['**/bin/**/*', `**/bin.${SRC_EXTENSIONS}`],
+      rules: jsPlugins ? { 'antfu/no-import-dist': 'off', 'antfu/no-import-node-modules-by-path': 'off' } : {},
     },
     {
       files: ['**/*.d.{ts,mts,cts}'],
       rules: {
-        ...(options.comments ? { 'eslint-comments/no-unlimited-disable': 'off' } : {}),
+        ...(jsPlugins ? { 'eslint-comments/no-unlimited-disable': 'off' } : {}),
         'no-unused-vars': 'off',
       },
     },
     {
       files: ['**/*.js', '**/*.cjs'],
-      rules: {
-        ...(options.typescript ? { 'typescript/no-require-imports': 'off' } : {}),
-      },
+      rules: typescript ? { 'typescript/no-require-imports': 'off' } : {},
     },
     {
-      files: [`**/*.config.${sourceExtensions}`, `**/*.config.*.${sourceExtensions}`],
+      files: [`**/*.config.${SRC_EXTENSIONS}`, `**/*.config.*.${SRC_EXTENSIONS}`],
       rules: {
-        ...(options.antfu ? { 'antfu/no-top-level-await': 'off' } : {}),
+        ...(jsPlugins ? { 'antfu/no-top-level-await': 'off' } : {}),
         'no-console': 'off',
-        ...(options.typescript ? { 'typescript/explicit-function-return-type': 'off' } : {}),
+        ...(typescript ? { 'typescript/explicit-function-return-type': 'off' } : {}),
       },
     },
-  )
+  ]
+
+  return disables.filter(override => Object.keys(override.rules ?? {}).length > 0)
 }
 
 export function oxlint(options: OptionsConfig = {}): OxlintConfig {
@@ -480,29 +452,45 @@ export function oxlint(options: OptionsConfig = {}): OxlintConfig {
   const vueDetected = ['vue', 'nuxt', 'vitepress', '@slidev/cli'].some(isPackageExists)
   const typescript = optionObject<OptionsTypescript>(options.typescript, typescriptDetected)
   const vue = optionObject<OptionsOverrides>(options.vue, vueDetected)
-  const node = optionObject<{ jsPlugin?: boolean }>(options.node, true)
-  const jsdoc = optionObject<{ jsPlugin?: boolean }>(options.jsdoc, true)
+  const node = optionObject<OptionsNode>(options.node, true)
+  const jsdoc = optionObject<OptionsJSDoc>(options.jsdoc, true)
   const unicorn = optionObject<OptionsUnicorn>(options.unicorn, true)
   const test = optionObject<OptionsOverrides>(options.test, true)
-  const react = optionObject<{ jsPlugin?: boolean; overrides?: DummyRuleMap }>(options.react, false)
+  const react = optionObject<OptionsReact>(options.react, false)
   const nextjs = optionObject<OptionsOverrides>(options.nextjs, false)
   const solid = optionObject<OptionsOverrides>(options.solid, false)
   const angular = optionObject<OptionsOverrides>(options.angular, false)
   const unocss = optionObject<OptionsUnoCSS>(options.unocss, false)
-  const jsx = optionObject<{ a11y?: boolean | OptionsJSXA11y }>(options.jsx, true)
+  const jsx = optionObject<OptionsJSX>(options.jsx, true)
   const jsxA11y = jsx === false ? false : optionObject<OptionsJSXA11y>(jsx.a11y, false)
   const e18e = optionObject<OptionsE18e>(options.e18e, true)
   const regexp = optionObject<OptionsRegExp>(options.regexp, true)
-  const useAntfuPlugin = options.jsPlugins !== false
-  const useCommentsPlugin = options.jsPlugins !== false
-  const useE18ePlugin = options.jsPlugins !== false && e18e !== false
-  const useNodeExtra = node !== false && options.jsPlugins !== false && node.jsPlugin !== false
+  const useJsPlugins = options.jsPlugins !== false
+  const useE18ePlugin = useJsPlugins && e18e !== false
+  const useNodeExtra = node !== false && useJsPlugins && node.jsPlugin !== false
   const useUnicornJs = unicorn !== false && unicorn.allRecommended === true
 
   const plugins = new Set<NativePlugin>(['oxc', ...(options.plugins ?? [])])
   const jsPlugins: ExternalPluginEntry[] = []
   const overrides: OxlintOverride[] = []
-  const rootRules: Record<string, unknown> = mergeRules(baseRules, options.javascript?.overrides, renameRules)
+
+  const normalize = (rules: ReadonlyRuleMap | undefined): DummyRuleMap | undefined =>
+    rules === undefined ? undefined : renameRules ? renameRuleNames(rules) : ({ ...rules } as DummyRuleMap)
+
+  const addOverride = (
+    files: string[],
+    rules: ReadonlyRuleMap,
+    userRules?: ReadonlyRuleMap,
+    excludeFiles?: string[],
+  ): void => {
+    overrides.push({
+      ...(excludeFiles === undefined ? {} : { excludeFiles }),
+      files,
+      rules: Object.assign({}, rules, normalize(userRules)),
+    })
+  }
+
+  const rootRules: Record<string, unknown> = Object.assign({}, baseRules, normalize(options.javascript?.overrides))
 
   if (isInEditor) {
     rootRules['prefer-const'] = withSeverity(rootRules['prefer-const'], 'warn')
@@ -513,187 +501,148 @@ export function oxlint(options: OptionsConfig = {}): OxlintConfig {
     plugins.add('import')
     Object.assign(
       rootRules,
-      mergeRules(importRules, typeof options.imports === 'object' ? options.imports.overrides : undefined, renameRules),
+      importRules,
+      normalize(typeof options.imports === 'object' ? options.imports.overrides : undefined),
     )
-    if (useAntfuPlugin) Object.assign(rootRules, antfuImportRules)
+    if (useJsPlugins) Object.assign(rootRules, antfuImportRules)
   }
 
   if (node !== false) {
     plugins.add('node')
-    addOverride(
-      overrides,
-      [GLOB_SRC],
-      useNodeExtra ? { ...nodeRules, ...nodeExtraRules } : nodeRules,
-      undefined,
-      renameRules,
-    )
-    if (useNodeExtra) {
-      jsPlugins.push(resolvePlugin('node-extra'))
-    }
+    addOverride([GLOB_SRC], useNodeExtra ? { ...nodeRules, ...nodeExtraRules } : nodeRules)
+    if (useNodeExtra) jsPlugins.push(resolvePlugin('node-extra'))
   }
 
   if (jsdoc !== false) {
     plugins.add('jsdoc')
-    const useJsdocExtra = options.jsPlugins !== false && jsdoc.jsPlugin !== false
-    addOverride(
-      overrides,
-      [GLOB_SRC],
-      useJsdocExtra ? { ...jsdocRules, ...jsdocExtraRules } : jsdocRules,
-      undefined,
-      renameRules,
-    )
-    if (useJsdocExtra) {
-      jsPlugins.push(resolvePlugin('jsdoc-extra'))
-    }
+    const useJsdocExtra = useJsPlugins && jsdoc.jsPlugin !== false
+    addOverride([GLOB_SRC], useJsdocExtra ? { ...jsdocRules, ...jsdocExtraRules } : jsdocRules)
+    if (useJsdocExtra) jsPlugins.push(resolvePlugin('jsdoc-extra'))
   }
 
   if (unicorn !== false) {
     if (useUnicornJs) {
-      if (options.jsPlugins === false)
-        throw new Error('[@mzwing/oxc-config] `unicorn.allRecommended` requires JS plugins.')
+      requireJsPlugins(useJsPlugins, '`unicorn.allRecommended`')
       jsPlugins.push(resolvePlugin('unicorn-js'))
-      const userRules = normalizeRules(unicorn.overrides, renameRules)
-      addOverride(
-        overrides,
-        [GLOB_SRC],
-        renameRulePrefix(loadUnicornRecommendedRules(), 'unicorn', 'unicorn-js') ?? {},
-        renameRules ? renameRulePrefix(userRules, 'unicorn', 'unicorn-js') : userRules,
-        false,
-      )
+      const userRules = normalize(unicorn.overrides)
+      addOverride([GLOB_SRC], {
+        ...renameRulePrefix(loadUnicornRecommendedRules(), 'unicorn', 'unicorn-js'),
+        ...(renameRules && userRules !== undefined ? renameRulePrefix(userRules, 'unicorn', 'unicorn-js') : userRules),
+      })
     } else {
       plugins.add('unicorn')
-      addOverride(overrides, [GLOB_SRC], unicornRules, unicorn.overrides, renameRules)
+      addOverride([GLOB_SRC], unicornRules, unicorn.overrides)
     }
   }
 
   if (typescript !== false) {
     plugins.add('typescript')
-    const regularRules = {
-      ...typescriptRules,
-      ...(projectType === 'lib' ? typescriptLibraryRules : {}),
-      ...(isInEditor ? { 'prefer-const': withSeverity(typescriptRules['prefer-const'], 'warn') } : {}),
-    }
     addOverride(
-      overrides,
       [GLOB_TS, GLOB_TSX, ...(vue === false ? [] : [GLOB_VUE])],
-      regularRules,
+      {
+        ...typescriptRules,
+        ...(projectType === 'lib' ? typescriptLibraryRules : {}),
+        ...(isInEditor ? { 'prefer-const': withSeverity(typescriptRules['prefer-const'], 'warn') } : {}),
+      },
       typescript.overrides,
-      renameRules,
     )
     addOverride(
-      overrides,
       typescript.filesTypeAware ?? [GLOB_TS, GLOB_TSX],
       typeAwareRules,
       typescript.overridesTypeAware,
-      renameRules,
       typescript.ignoresTypeAware,
     )
     if (typescript.erasableOnly) {
-      if (options.jsPlugins === false)
-        throw new Error('[@mzwing/oxc-config] `typescript.erasableOnly` requires JS plugins.')
+      requireJsPlugins(useJsPlugins, '`typescript.erasableOnly`')
       jsPlugins.push(resolvePlugin('erasable-syntax-only'))
-      addOverride(overrides, [GLOB_TS, GLOB_TSX], erasableSyntaxOnlyRules, undefined, false)
+      addOverride([GLOB_TS, GLOB_TSX], erasableSyntaxOnlyRules)
     }
   }
 
   if (test !== false) {
     plugins.add('vitest')
     addOverride(
-      overrides,
       GLOB_TESTS,
       {
         ...testRules,
         'vitest/no-focused-tests': isInEditor ? 'warn' : 'error',
-        ...(useAntfuPlugin ? { 'antfu/no-top-level-await': 'off' } : {}),
+        ...(useJsPlugins ? { 'antfu/no-top-level-await': 'off' } : {}),
         ...(useE18ePlugin ? { 'e18e/prefer-static-regex': 'off' } : {}),
         ...(useNodeExtra ? { 'node-extra/prefer-global/process': 'off' } : {}),
         ...(typescript !== false ? { 'typescript/explicit-function-return-type': 'off' } : {}),
       },
       test.overrides,
-      renameRules,
     )
   }
 
   if (jsxA11y !== false) {
     plugins.add('jsx-a11y')
-    addOverride(overrides, [GLOB_JSX, GLOB_TSX], jsxA11yRules, jsxA11y.overrides, renameRules)
+    addOverride([GLOB_JSX, GLOB_TSX], jsxA11yRules, jsxA11y.overrides)
   }
 
   if (vue !== false) {
     plugins.add('vue')
     addOverride(
-      overrides,
       [GLOB_VUE],
       {
         ...vueRules,
-        ...(useAntfuPlugin ? { 'antfu/no-top-level-await': 'off' } : {}),
+        ...(useJsPlugins ? { 'antfu/no-top-level-await': 'off' } : {}),
         ...(useNodeExtra ? { 'node-extra/prefer-global/process': 'off' } : {}),
         ...(typescript !== false ? { 'typescript/explicit-function-return-type': 'off' } : {}),
       },
       vue.overrides,
-      renameRules,
     )
   }
 
   if (react !== false) {
     plugins.add('react')
-    const useReactX = options.jsPlugins !== false && react.jsPlugin !== false
+    const useReactX = useJsPlugins && react.jsPlugin !== false
     addOverride(
-      overrides,
       [GLOB_SRC],
-      useReactX
-        ? { ...reactRules, 'react/only-export-components': reactRefreshRule(), ...reactXRules }
-        : { ...reactRules, 'react/only-export-components': reactRefreshRule() },
+      {
+        ...reactRules,
+        'react/only-export-components': reactRefreshRule(),
+        ...(useReactX ? reactXRules : {}),
+      },
       react.overrides,
-      renameRules,
     )
     if (useReactX) jsPlugins.push(resolvePlugin('react-x'))
     if (typescript !== false) {
-      addOverride(
-        overrides,
-        [GLOB_TS, GLOB_TSX],
-        {
-          'react/no-unknown-property': 'off',
-          'react/style-prop-object': 'off',
-        },
-        undefined,
-        false,
-      )
+      addOverride([GLOB_TS, GLOB_TSX], {
+        'react/no-unknown-property': 'off',
+        'react/style-prop-object': 'off',
+      })
     }
   }
 
   if (nextjs !== false) {
     plugins.add('nextjs')
-    addOverride(overrides, [GLOB_SRC], nextjsRules, nextjs.overrides, renameRules)
+    addOverride([GLOB_SRC], nextjsRules, nextjs.overrides)
   }
 
   if (solid !== false) {
-    if (options.jsPlugins === false) throw new Error('[@mzwing/oxc-config] The Solid integration requires JS plugins.')
+    requireJsPlugins(useJsPlugins, 'The Solid integration')
     jsPlugins.push(resolvePlugin('solid'))
     addOverride(
-      overrides,
       [GLOB_JSX, GLOB_TSX],
       {
         ...solidRules,
         'solid/jsx-no-undef': ['error', { typescriptEnabled: typescript !== false }],
       },
       solid.overrides,
-      renameRules,
     )
   }
 
   if (angular !== false) {
-    if (options.jsPlugins === false)
-      throw new Error('[@mzwing/oxc-config] The Angular integration requires JS plugins.')
+    requireJsPlugins(useJsPlugins, 'The Angular integration')
     jsPlugins.push(resolvePlugin('angular'))
-    addOverride(overrides, [GLOB_TS], angularRules, angular.overrides, renameRules)
+    addOverride([GLOB_TS], angularRules, angular.overrides)
   }
 
   if (unocss !== false) {
-    if (options.jsPlugins === false) throw new Error('[@mzwing/oxc-config] The UnoCSS integration requires JS plugins.')
+    requireJsPlugins(useJsPlugins, 'The UnoCSS integration')
     jsPlugins.push(resolvePlugin('unocss'))
     addOverride(
-      overrides,
       [GLOB_SRC],
       {
         'unocss/order': 'warn',
@@ -701,11 +650,10 @@ export function oxlint(options: OptionsConfig = {}): OxlintConfig {
         ...(unocss.strict === true ? { 'unocss/blocklist': 'error' } : {}),
       },
       unocss.overrides,
-      renameRules,
     )
   }
 
-  if (options.jsPlugins !== false) {
+  if (useJsPlugins) {
     jsPlugins.push(resolvePlugin('antfu'))
     Object.assign(rootRules, antfuRules)
     if (!options.lessOpinionated) {
@@ -720,32 +668,26 @@ export function oxlint(options: OptionsConfig = {}): OxlintConfig {
 
     if (e18e !== false) {
       jsPlugins.push(resolvePlugin('e18e'))
-      Object.assign(
-        rootRules,
-        buildE18eRules(e18e, projectType, isInEditor),
-        normalizeRules(e18e.overrides, renameRules),
-      )
+      Object.assign(rootRules, buildE18eRules(e18e, projectType, isInEditor), normalize(e18e.overrides))
     }
     if (regexp !== false) {
       jsPlugins.push(resolvePlugin('regexp'))
-      Object.assign(rootRules, buildRegexpRules(regexp), normalizeRules(regexp.overrides, renameRules))
+      Object.assign(rootRules, buildRegexpRules(regexp), normalize(regexp.overrides))
     }
   }
   if (options.lessOpinionated) rootRules.curly = ['error', 'all']
 
-  if (options.jsPlugins === false && (options.additionalJsPlugins?.length ?? 0) > 0)
+  if (!useJsPlugins && (options.additionalJsPlugins?.length ?? 0) > 0)
     throw new Error('[@mzwing/oxc-config] `additionalJsPlugins` cannot be used when `jsPlugins` is false.')
   if (options.additionalJsPlugins) jsPlugins.push(...options.additionalJsPlugins)
 
-  addDefaultDisables(overrides, {
-    antfu: useAntfuPlugin,
-    comments: useCommentsPlugin,
-    typescript: typescript !== false,
-  })
+  overrides.push(...defaultDisableOverrides(useJsPlugins, typescript !== false))
 
-  const userRootRules = normalizeRules(options.rules, renameRules)
+  const userRootRules = normalize(options.rules)
   const resolvedUserRootRules =
-    useUnicornJs && renameRules ? renameRulePrefix(userRootRules, 'unicorn', 'unicorn-js') : userRootRules
+    useUnicornJs && renameRules && userRootRules !== undefined
+      ? renameRulePrefix(userRootRules, 'unicorn', 'unicorn-js')
+      : userRootRules
   if (resolvedUserRootRules !== undefined) {
     overrides.push({
       files: ['**/*'],
