@@ -6,17 +6,11 @@ trustPolicy: no-downgrade
 packages:
   - fixtures/*
 
-# @typescript-eslint v8 ships ts-api-utils@2.5.0, which reads `ts.TypeFlags` and
-# throws on load under TypeScript 7. Pin to 6 until that chain supports it.
-# Both entries are needed: the override must be an exact version to clamp
-# (a range loses to the manifest), and ignoreDependencies keeps `pnpm update -L`
-# from rewriting the spec to ^7 behind the override's back.
-overrides:
-  typescript: 6.0.3
+catalog:
+  typescript: npm:typescript-native-bridge@^6.0.3-bridge.17.tsgo.7.0.2
 
-updateConfig:
-  ignoreDependencies:
-    - typescript
+overrides:
+  typescript: 'catalog:'
 
 onlyBuiltDependencies:
   - simple-git-hooks
@@ -24,3 +18,12 @@ onlyBuiltDependencies:
 allowBuilds:
   esbuild: true
   simple-git-hooks: true
+minimumReleaseAgeExclude:
+  - '@typescript-native-bridge/darwin-arm64@6.0.3-bridge.17.tsgo.7.0.2'
+  - '@typescript-native-bridge/darwin-x64@6.0.3-bridge.17.tsgo.7.0.2'
+  - '@typescript-native-bridge/linux-arm64@6.0.3-bridge.17.tsgo.7.0.2'
+  - '@typescript-native-bridge/linux-arm@6.0.3-bridge.17.tsgo.7.0.2'
+  - '@typescript-native-bridge/linux-x64@6.0.3-bridge.17.tsgo.7.0.2'
+  - '@typescript-native-bridge/win32-arm64@6.0.3-bridge.17.tsgo.7.0.2'
+  - '@typescript-native-bridge/win32-x64@6.0.3-bridge.17.tsgo.7.0.2'
+  - typescript-native-bridge@6.0.3-bridge.17.tsgo.7.0.2

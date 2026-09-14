@@ -5,6 +5,8 @@
     "source.fixAll.oxc": "explicit",
     "source.organizeImports": "never"
   },
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
   "eslint.enable": false,
   "prettier.enable": false,
   "oxc.enable": true,

@@ -25,7 +25,7 @@ const frameworkOptions: { label: string; value: FrameworkOption }[] = [
 /** Awaits a prompt, reporting the abort once; returns `undefined` when the user cancelled. */
 async function ask<T>(prompt: Promise<T | symbol>): Promise<T | undefined> {
   const value = await prompt
-  if (!p.isCancel(value)) return value
+  if (!p.isCancel(value)) return value as T
 
   p.cancel('Operation cancelled.')
 
