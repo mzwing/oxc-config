@@ -1,8 +1,10 @@
+import type { TempDir } from './helpers.ts'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { x } from 'tinyexec'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createTempDir } from './helpers.ts'
 
 interface KnipIssue {
   dependencies?: { name: string }[]
@@ -14,10 +16,10 @@ interface KnipReport {
   issues: KnipIssue[]
 }
 
-const fixturePath = path.resolve('.temp/consumer-test')
-const packageArchivePath = path.resolve('oxc-config-test.tgz')
-const packageInstallPath = path.join(fixturePath, 'node_modules/@mzwing/oxc-config')
-const configPath = path.join(fixturePath, 'oxlint.config.ts')
+let directory: TempDir
+let packDirectory: TempDir
+let fixturePath: string
+let configPath: string
 
 function runInConsumer(command: string, arguments_: string[]) {
   return x(command, arguments_, {
@@ -53,7 +55,12 @@ async function linkPackage(packageName: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  await Promise.all([fs.rm(fixturePath, { force: true, recursive: true }), fs.rm(packageArchivePath, { force: true })])
+  directory = await createTempDir('consumer')
+  packDirectory = await createTempDir('consumer-pack')
+  fixturePath = directory.path
+  configPath = path.join(fixturePath, 'oxlint.config.ts')
+  const packageArchivePath = path.join(packDirectory.path, 'oxc-config-test.tgz')
+  const packageInstallPath = path.join(fixturePath, 'node_modules/@mzwing/oxc-config')
 
   const pack = await x('pnpm', ['--config.ignore-scripts=true', 'pack', '--out', packageArchivePath])
   expect(pack.exitCode, `stdout:\n${pack.stdout}\n\nstderr:\n${pack.stderr}`).toBe(0)
@@ -102,7 +109,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await Promise.all([fs.rm(fixturePath, { force: true, recursive: true }), fs.rm(packageArchivePath, { force: true })])
+  await Promise.all([directory.remove(), packDirectory.remove()])
 })
 
 describe('packed consumer integration', () => {

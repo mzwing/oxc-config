@@ -1,14 +1,21 @@
+import type { TempDir } from '../helpers.ts'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { x } from 'tinyexec'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createTempDir } from '../helpers.ts'
 
-const fixturePath = path.resolve('.temp/integration-test')
+let directory: TempDir
+let fixturePath: string
 
 beforeAll(async () => {
-  await fs.rm(fixturePath, { force: true, recursive: true })
-  await fs.mkdir(fixturePath, { recursive: true })
+  directory = await createTempDir('integration')
+  fixturePath = directory.path
   await Promise.all([
+    fs.writeFile(
+      path.join(fixturePath, 'oxlint.antislop.config.mjs'),
+      "import oxlint from '../../dist/index.mjs'\nexport default oxlint({ antislop: true, typescript: false })\n",
+    ),
     fs.writeFile(
       path.join(fixturePath, 'oxlint.config.mjs'),
       "import oxlint from '../../dist/index.mjs'\nexport default oxlint()\n",
@@ -53,7 +60,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await fs.rm(fixturePath, { force: true, recursive: true })
+  await directory.remove()
 })
 
 describe('published-tool integration', () => {
@@ -99,6 +106,20 @@ describe('published-tool integration', () => {
     ])
 
     expect(result.exitCode, `stdout:\n${result.stdout}\n\nstderr:\n${result.stderr}`).toBe(0)
+  })
+
+  it('executes the opt-in antislop plugins through Oxlint', async () => {
+    const file = path.join(fixturePath, 'antislop.js')
+    await fs.writeFile(
+      file,
+      '// Avoid em dash \u2014 here\nexport function check(a, b) {\n  if (a) {\n    if (b) {\n      return true\n    }\n  }\n  return false\n}\n',
+    )
+
+    const result = await x('oxlint', ['--config', path.join(fixturePath, 'oxlint.antislop.config.mjs'), file])
+
+    expect(result.exitCode, `stdout:\n${result.stdout}\n\nstderr:\n${result.stderr}`).toBe(1)
+    expect(`${result.stdout}\n${result.stderr}`).toContain('slop(no-em-dash)')
+    expect(`${result.stdout}\n${result.stderr}`).toContain('sonarjs(no-collapsible-if)')
   })
 
   it('runs type-aware rules together with the React integration', async () => {
@@ -169,6 +190,7 @@ describe('published-tool integration', () => {
 
     expect(custom.exitCode, `stdout:\n${custom.stdout}\n\nstderr:\n${custom.stderr}`).toBe(1)
     expect(`${custom.stdout}\n${custom.stderr}`).toContain('custom(no-answer)')
+    expect(typed.exitCode, `stdout:\n${typed.stdout}\n\nstderr:\n${typed.stderr}`).toBe(0)
     expect(`${typed.stdout}\n${typed.stderr}`).not.toContain('typescript(no-explicit-any)')
   })
 })

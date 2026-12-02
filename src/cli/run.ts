@@ -1,4 +1,4 @@
-import type { FrameworkOption, MigrationOptions, PackageJson } from './types.js'
+import type { FrameworkOption, MigrationOptions, PackageJson } from './types.ts'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -6,10 +6,10 @@ import process from 'node:process'
 import { installPackage } from '@antfu/install-pkg'
 import * as p from '@clack/prompts'
 import c from 'ansis'
-import { updateConfigFiles } from './stages/update-config-files.js'
-import { getDependencyVersions, updatePackageJson } from './stages/update-package-json.js'
-import { updateVscodeSettings } from './stages/update-vscode-settings.js'
-import { detectFrameworks, detectTypescript, hasUncommittedChanges, normalizeFrameworks } from './utils.js'
+import { updateConfigFiles } from './stages/update-config-files.ts'
+import { getDependencyVersions, updatePackageJson } from './stages/update-package-json.ts'
+import { updateVscodeSettings } from './stages/update-vscode-settings.ts'
+import { detectFrameworks, detectTypescript, hasUncommittedChanges, normalizeFrameworks } from './utils.ts'
 
 const frameworkOptions: { label: string; value: FrameworkOption }[] = [
   { label: c.green('Vue'), value: 'vue' },
@@ -22,10 +22,9 @@ const frameworkOptions: { label: string; value: FrameworkOption }[] = [
   { label: c.cyan('UnoCSS'), value: 'unocss' },
 ]
 
-/** Awaits a prompt, reporting the abort once; returns `undefined` when the user cancelled. */
-async function ask<T>(prompt: Promise<T | symbol>): Promise<T | undefined> {
+async function promptOrCancel<T>(prompt: Promise<T>): Promise<Exclude<T, symbol> | undefined> {
   const value = await prompt
-  if (!p.isCancel(value)) return value as T
+  if (!p.isCancel(value)) return value as Exclude<T, symbol>
 
   p.cancel('Operation cancelled.')
 
@@ -38,6 +37,47 @@ export interface CliRunOptions {
   typescript?: boolean
   updateVscodeSettings?: boolean
   yes?: boolean
+}
+
+async function promptMigrationOptions(cwd: string, defaults: MigrationOptions): Promise<MigrationOptions | undefined> {
+  if (hasUncommittedChanges(cwd)) {
+    const confirmed = await p.confirm({
+      initialValue: false,
+      message: 'There are uncommitted changes. Continue with the Oxc migration?',
+    })
+    if (confirmed !== true) {
+      p.cancel('Operation cancelled.')
+      return
+    }
+  }
+
+  const frameworks = await promptOrCancel(
+    p.multiselect<FrameworkOption>({
+      initialValues: defaults.frameworks,
+      message: 'Select project integrations:',
+      options: frameworkOptions,
+      required: false,
+    }),
+  )
+  if (frameworks === undefined) return
+
+  const typescript = await promptOrCancel(
+    p.confirm({
+      initialValue: defaults.typescript,
+      message: 'Enable TypeScript and type-aware linting with oxlint-tsgolint?',
+    }),
+  )
+  if (typescript === undefined) return
+
+  const updateSettings = await promptOrCancel(
+    p.confirm({
+      initialValue: defaults.updateVscodeSettings,
+      message: 'Update VS Code settings for Oxlint and Oxfmt?',
+    }),
+  )
+  if (updateSettings === undefined) return
+
+  return { frameworks: normalizeFrameworks(frameworks), typescript, updateVscodeSettings: updateSettings }
 }
 
 export async function run(options: CliRunOptions = {}): Promise<void> {
@@ -58,64 +98,24 @@ export async function run(options: CliRunOptions = {}): Promise<void> {
       : detectedFrameworks
   const requestedTypescript = options.typescript ?? detectedTypescript
 
-  let result: MigrationOptions = {
+  let migrationOptions: MigrationOptions = {
     frameworks: requestedFrameworks,
     typescript: requestedTypescript,
     updateVscodeSettings: options.updateVscodeSettings ?? true,
   }
 
   if (options.yes !== true) {
-    if (hasUncommittedChanges(cwd)) {
-      const confirmed = await p.confirm({
-        initialValue: false,
-        message: 'There are uncommitted changes. Continue with the Oxc migration?',
-      })
-      // Cancelling and declining both abort the migration.
-      if (confirmed !== true) {
-        p.cancel('Operation cancelled.')
-        return
-      }
-    }
-
-    const frameworks = await ask(
-      p.multiselect<FrameworkOption>({
-        initialValues: requestedFrameworks,
-        message: 'Select project integrations:',
-        options: frameworkOptions,
-        required: false,
-      }),
-    )
-    if (frameworks === undefined) return
-
-    const typescript = await ask(
-      p.confirm({
-        initialValue: requestedTypescript,
-        message: 'Enable TypeScript and type-aware linting with oxlint-tsgolint?',
-      }),
-    )
-    if (typescript === undefined) return
-
-    const updateSettings = await ask(
-      p.confirm({
-        initialValue: options.updateVscodeSettings ?? true,
-        message: 'Update VS Code settings for Oxlint and Oxfmt?',
-      }),
-    )
-    if (updateSettings === undefined) return
-
-    result = {
-      frameworks: normalizeFrameworks(frameworks),
-      typescript,
-      updateVscodeSettings: updateSettings,
-    }
+    const prompted = await promptMigrationOptions(cwd, migrationOptions)
+    if (prompted === undefined) return
+    migrationOptions = prompted
   }
 
-  await updateConfigFiles(result)
-  await updatePackageJson(result)
-  await updateVscodeSettings(result)
+  await updateConfigFiles(migrationOptions)
+  await updatePackageJson(migrationOptions)
+  await updateVscodeSettings(migrationOptions)
 
   if (options.install !== false) {
-    const dependencies = getDependencyVersions(result)
+    const dependencies = getDependencyVersions(migrationOptions)
     const packages = Object.entries(dependencies).map(([name, version]) => `${name}@${version}`)
     p.log.step(c.cyan('Installing Oxc dependencies'))
     await installPackage(packages, { dev: true })

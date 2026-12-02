@@ -1,24 +1,24 @@
 # @mzwing/oxc-config
 
-An opinionated shared configuration for [Oxlint](https://oxc.rs/docs/guide/usage/linter/) and [Oxfmt](https://oxc.rs/docs/guide/usage/formatter/), building on the top of `@antfu/eslint-config`.
+Shared [Oxlint](https://oxc.rs/docs/guide/usage/linter/) and [Oxfmt](https://oxc.rs/docs/guide/usage/formatter/) configuration built on [`@antfu/eslint-config`](https://github.com/antfu/eslint-config).
 
-The remaining unsupported lint rules used by antfu's config are tracked in [migration.md](./migration.md).
+Unsupported upstream lint rules are tracked in [`migration.md`](./migration.md).
 
 ## CLI
 
-The interactive install wizard detects TypeScript and common frameworks, generates both configuration files, updates scripts and lint-staged, migrates ignore files, and configures the Oxc VS Code extension.
+Run the interactive wizard:
 
 ```bash
 pnpm dlx @mzwing/oxc-config@latest
 ```
 
-For non-interactive setup:
+Or run non-interactively:
 
 ```bash
 pnpm dlx @mzwing/oxc-config@latest --yes --typescript --framework react --framework nextjs
 ```
 
-The wizard never deletes legacy ESLint or Prettier files and refuses to overwrite an existing Oxc configuration.
+The CLI detects TypeScript and frameworks (`angular`, `astro`, `nextjs`, `react`, `solid`, `svelte`, `unocss`, `vue`), creates `oxlint.config.ts` and `oxfmt.config.ts`, updates `package.json` (`scripts`, `lint-staged`, and `devDependencies`), migrates `.eslintignore` and `.prettierignore`, and updates `.vscode/settings.json`. It never deletes legacy ESLint or Prettier files or overwrites existing Oxc configs.
 
 ## Manual Install
 
@@ -26,7 +26,7 @@ The wizard never deletes legacy ESLint or Prettier files and refuses to overwrit
 pnpm add -D @mzwing/oxc-config oxlint oxfmt
 ```
 
-Create the two tool-specific configuration files:
+Create `oxlint.config.ts` and `oxfmt.config.ts`:
 
 ```ts
 // oxlint.config.ts
@@ -42,7 +42,7 @@ import { oxfmt } from '@mzwing/oxc-config'
 export default oxfmt()
 ```
 
-Recommended scripts:
+Add scripts to `package.json`:
 
 ```json
 {
@@ -57,60 +57,13 @@ Recommended scripts:
 
 ## Oxlint
 
-It should be compatible with the original rule style of `@antfu/eslint-config`.
+TypeScript, Vue, and Astro are auto-detected when installed, and can be overridden with the `typescript`, `vue`, and `astro` options. For `.astro` files, Oxlint checks frontmatter and `<script>` blocks while template and compiler diagnostics require `astro check`. Type-aware rules require `oxlint-tsgolint` (`pnpm add -D oxlint-tsgolint`); pass `--tsconfig ./path/to/tsconfig.json` to the `oxlint` CLI when using a custom `tsconfig.json` path.
 
-For a Rust-only configuration:
-
-```ts
-export default oxlint({
-  jsPlugins: false,
-})
-```
-
-Node, JSDoc, and React can keep their native rules while disabling only their supplemental JS plugin:
-
-```ts
-export default oxlint({
-  jsdoc: { jsPlugin: false },
-  node: { jsPlugin: false },
-  react: { jsPlugin: false },
-})
-```
-
-Angular, Solid, and UnoCSS require JS plugins and cannot be combined with `jsPlugins: false`.
-
-### TypeScript and type-aware linting
-
-The TypeScript integration enables its regular rules and Oxlint's type-aware engine together. Install `oxlint-tsgolint` and opt in explicitly:
-
-```bash
-pnpm add -D oxlint-tsgolint
-```
-
-```ts
-export default oxlint({
-  typescript: true,
-})
-```
-
-If you need custom tsconfig path, you'll have to specify it in the CLI like `oxlint --tsconfig ./path/to/tsconfig.json`, since Oxlint will automatically discover the project and does not accept a tsconfig path in its configuration schema.
-
-`ts/no-explicit-any: warn` is enabled by default.
+Pass `jsPlugins: false` to keep only native Rust rules. `jsdoc`, `node`, and `react` also accept `{ jsPlugin: false }` to disable only their JS plugins. Optional integrations `angular`, `solid`, `unocss`, and `antislop` (`eslint-plugin-slop` and `eslint-plugin-sonarjs`) require JS plugins and cannot be combined with `jsPlugins: false`.
 
 ## Oxfmt
 
-Try preserve antfu's formatting style as much as possible:
-
-- no semicolons
-- two-space indentation
-- single quotes in JavaScript and TypeScript
-- double quotes in JSX attributes
-- trailing commas wherever supported
-- 120-column print width
-- import sorting without reordering side-effect imports
-- package.json sorting
-
-All native Oxfmt options can be overridden directly:
+`oxfmt()` applies Antfu-style formatting defaults (`oxfmtDefaults` in [`src/oxfmt.ts`](./src/oxfmt.ts)) and forwards native Oxfmt options. Use `ignores` instead of `ignorePatterns`.
 
 ```ts
 import { oxfmt } from '@mzwing/oxc-config'
@@ -121,19 +74,22 @@ export default oxfmt({
 })
 ```
 
-If you need Svelte formatting, enable it explicitly and keep `svelte` installed in the project:
+Enable `svelte: true` or `astro: true` to format `.svelte` and `.astro` files when `svelte` or `@astrojs/compiler-rs` is installed:
 
 ```ts
 export default oxfmt({
+  astro: true,
   svelte: true,
 })
 ```
 
-Others the same.
-
 ## Editor
 
-Install the `oxc.oxc-vscode` extension and use it as the default formatter. The CLI can update `.vscode/settings.json` without discarding comments or unrelated settings.
+Install the `oxc.oxc-vscode` extension and set it as the default formatter. The CLI updates `.vscode/settings.json` without removing comments or unrelated settings.
+
+## Credits
+
+Built on [`@antfu/eslint-config`](https://github.com/antfu/eslint-config).
 
 ## License
 

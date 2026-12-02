@@ -1,7 +1,8 @@
-import { oxlint } from './src/oxlint.ts'
+import { oxlint } from './src/oxlint/index.ts'
 
 export default oxlint({
-  type: 'lib',
+  antislop: true,
   ignores: ['fixtures'],
+  type: 'lib',
   typescript: true,
 })

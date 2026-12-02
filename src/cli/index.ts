@@ -3,7 +3,7 @@ import * as p from '@clack/prompts'
 import c from 'ansis'
 import { cac } from 'cac'
 import { version } from '../../package.json'
-import { run } from './run.js'
+import { run } from './run.ts'
 
 function optionValues(value?: string | string[]): string[] {
   if (value === undefined) return []

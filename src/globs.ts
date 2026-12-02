@@ -1,20 +1,21 @@
-export const SRC_EXTENSIONS = '{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}'
+export const sourceExtensions = '{js,mjs,cjs,jsx,mjsx,cjsx,ts,mts,cts,tsx,mtsx,ctsx}'
 
-export const GLOB_SRC = `**/*.${SRC_EXTENSIONS}`
-export const GLOB_JSX = '**/*.{jsx,mjsx,cjsx}'
-export const GLOB_TS = '**/*.{ts,mts,cts}'
-export const GLOB_TSX = '**/*.{tsx,mtsx,ctsx}'
-export const GLOB_VUE = '**/*.vue'
+export const sourceGlob = `**/*.${sourceExtensions}`
+export const jsxGlob = '**/*.{jsx,mjsx,cjsx}'
+export const typescriptGlob = '**/*.{ts,mts,cts}'
+export const tsxGlob = '**/*.{tsx,mtsx,ctsx}'
+export const astroGlob = '**/*.astro'
+export const vueGlob = '**/*.vue'
 
-export const GLOB_TESTS = [
-  `**/__tests__/**/*.${SRC_EXTENSIONS}`,
-  `**/*.spec.${SRC_EXTENSIONS}`,
-  `**/*.test.${SRC_EXTENSIONS}`,
-  `**/*.bench.${SRC_EXTENSIONS}`,
-  `**/*.benchmark.${SRC_EXTENSIONS}`,
+export const testGlobs = [
+  `**/__tests__/**/*.${sourceExtensions}`,
+  `**/*.spec.${sourceExtensions}`,
+  `**/*.test.${sourceExtensions}`,
+  `**/*.bench.${sourceExtensions}`,
+  `**/*.benchmark.${sourceExtensions}`,
 ]
 
-export const GLOB_EXCLUDE = [
+export const defaultExcludeGlobs = [
   '**/node_modules',
   '**/dist',
   '**/coverage',

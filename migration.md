@@ -1,10 +1,10 @@
 # Migration gaps
 
-This document lists rules that were enabled by the inherited `@antfu/eslint-config` baseline but are not currently enforced by `@mzwing/oxc-config`.
+This document lists rules from the inherited `@antfu/eslint-config` baseline that `@mzwing/oxc-config` does not enforce.
 
-The inventory contains lint behavior gaps only. Rules replaced by native Oxlint rules, validated JS plugins, TypeScript compiler options, or Oxfmt are not listed. Formatting and ordering differences are also outside this inventory because Oxfmt is the sole formatter and duplicate formatting lint rules are intentionally not used.
+It tracks lint behavior gaps only. Rules covered by native Oxlint rules, validated JS plugins, TypeScript compiler options, or Oxfmt are excluded, along with formatting and ordering rules since Oxfmt handles formatting.
 
-This project is an independent fork. The list is not synchronized with future `@antfu/eslint-config` releases and should only change when this project implements or deliberately drops one of the rules below.
+This project is an independent fork, so this list is not synced with future `@antfu/eslint-config` releases and changes only when this project implements or drops a listed rule.
 
 ## Summary
 
@@ -12,7 +12,7 @@ This project is an independent fork. The list is not synchronized with future `@
 | ----------------- | ------: | ---------------------------------------------------------- | ----------------------------------------------------- |
 | Core JavaScript   |       5 | No stable native or validated JS-plugin equivalent         | TypeScript, nursery opt-in, or a focused project rule |
 | Angular templates |       4 | Requires a template parser and processor                   | Angular compiler or a dedicated template checker      |
-| Astro             |       8 | Requires the Astro parser                                  | Astro diagnostics                                     |
+| Astro             |       8 | Template, style, and Astro API rules are not enforced      | `astro check`                                         |
 | JSON/JSONC/JSON5  |      25 | Requires JSON parser services                              | JSON Schema or a dedicated JSON checker               |
 | Markdown          |      14 | Requires a Markdown processor                              | A Markdown-specific checker                           |
 | pnpm              |       5 | Requires JSON/YAML parser services                         | pnpm validation in CI                                 |
@@ -40,6 +40,8 @@ This project is an independent fork. The list is not synchronized with future `@
 - `angular-template/prefer-control-flow`
 
 ## Astro
+
+Oxlint checks `.astro` frontmatter and `<script>` blocks with standard JS, non-type-aware TypeScript, and plugin rules, declares `Astro` and `Fragment` globals, and allows frontmatter top-level `await`, while Oxfmt formats `.astro` files when `astro: true` is enabled. Unlike `@antfu/eslint-config`, this configuration does not check Astro template expressions and directives, `<style define:vars>` usage, type-aware TypeScript rules or `no-unused-vars` across template bindings, compiler warnings, or the eight `astro/*` rules below; run `astro check` for template, compiler, and `.astro` type diagnostics.
 
 - `astro/missing-client-only-directive-value`
 - `astro/no-conflict-set-directives`

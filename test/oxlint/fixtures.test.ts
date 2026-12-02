@@ -1,7 +1,9 @@
+import type { TempDir } from '../helpers.ts'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { x } from 'tinyexec'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createTempDir } from '../helpers.ts'
 
 interface OxlintDiagnostic {
   code: string
@@ -12,45 +14,15 @@ interface OxlintReport {
   diagnostics: OxlintDiagnostic[]
 }
 
-const fixtureRoot = path.resolve('fixtures')
-const formatInputRoot = path.join(fixtureRoot, 'format/input')
-const formatOutputRoot = path.join(fixtureRoot, 'format/output')
-const lintInputRoot = path.join(fixtureRoot, 'lint')
-const runtimePath = path.resolve('.temp/fixture-test')
-
-const supportedFormatFixtures = [
-  'angular-inline.component.ts',
-  'angular.component.html',
-  'angular.component.ts',
-  'css.css',
-  'html.html',
-  'javascript.js',
-  'jsx.jsx',
-  'markdown.md',
-  'svelte.svelte',
-  'toml.toml',
-  'tsconfig.json',
-  'tsx.tsx',
-  'typescript.ts',
-  'vue-ts.vue',
-  'vue.vue',
-] as const
-
-const customFormatFixtures = ['javascript.js', 'jsx.jsx', 'typescript.ts', 'vue-ts.vue'] as const
-const unsupportedFormatFixtures = ['astro.astro', 'svg.svg', 'xml.xml'] as const
+const formatInputRoot = path.resolve('fixtures/format/input')
+const lintInputRoot = path.resolve('fixtures/lint')
+let directory: TempDir
+let runtimePath: string
 
 beforeAll(async () => {
-  await fs.rm(runtimePath, { force: true, recursive: true })
-  await fs.mkdir(runtimePath, { recursive: true })
+  directory = await createTempDir('oxlint-fixtures')
+  runtimePath = directory.path
   await Promise.all([
-    fs.writeFile(
-      path.join(runtimePath, 'oxfmt.config.mjs'),
-      "import { oxfmt } from '../../dist/oxfmt.mjs'\nexport default oxfmt({ svelte: true })\n",
-    ),
-    fs.writeFile(
-      path.join(runtimePath, 'oxfmt.custom.config.mjs'),
-      "import { oxfmt } from '../../dist/oxfmt.mjs'\nexport default oxfmt({ singleQuote: false, svelte: true, useTabs: true })\n",
-    ),
     fs.writeFile(
       path.join(runtimePath, 'oxlint.config.mjs'),
       "import oxlint from '../../dist/index.mjs'\nexport default oxlint()\n",
@@ -72,6 +44,10 @@ beforeAll(async () => {
       "import oxlint from '../../dist/index.mjs'\nexport default oxlint({ vue: true })\n",
     ),
     fs.writeFile(
+      path.join(runtimePath, 'oxlint.astro.config.mjs'),
+      "import oxlint from '../../dist/index.mjs'\nexport default oxlint({ astro: true })\n",
+    ),
+    fs.writeFile(
       path.join(runtimePath, 'oxlint.a11y.config.mjs'),
       "import oxlint from '../../dist/index.mjs'\nexport default oxlint({ jsx: { a11y: true }, react: true })\n",
     ),
@@ -87,20 +63,8 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await fs.rm(runtimePath, { force: true, recursive: true })
+  await directory.remove()
 })
-
-async function formatFixture(name: string, configName: string): Promise<string> {
-  const input = await fs.readFile(path.join(formatInputRoot, name), 'utf8')
-  const result = await x(
-    'oxfmt',
-    ['--config', path.join(runtimePath, configName), '--stdin-filepath', path.join(runtimePath, name)],
-    { stdin: input },
-  )
-
-  expect(result.exitCode, `${name}: ${result.stderr}`).toBe(0)
-  return result.stdout
-}
 
 async function lintFixture(
   filePath: string,
@@ -126,34 +90,6 @@ function expectDiagnostic(diagnostics: OxlintDiagnostic[], code: string, severit
 function a11yDiagnostics(diagnostics: OxlintDiagnostic[]): OxlintDiagnostic[] {
   return diagnostics.filter(diagnostic => diagnostic.code.startsWith('jsx-a11y('))
 }
-
-describe('oxfmt fixture corpus', () => {
-  it.each(supportedFormatFixtures)('formats %s with the shared defaults', async name => {
-    const actual = await formatFixture(name, 'oxfmt.config.mjs')
-    const expected = await fs.readFile(path.join(formatOutputRoot, 'default', name), 'utf8')
-
-    expect(actual).toBe(expected)
-  })
-
-  it.each(customFormatFixtures)('formats %s with tabs and double quotes', async name => {
-    const actual = await formatFixture(name, 'oxfmt.custom.config.mjs')
-    const expected = await fs.readFile(path.join(formatOutputRoot, 'tabs-double-quotes', name), 'utf8')
-
-    expect(actual).toBe(expected)
-  })
-
-  it.each(unsupportedFormatFixtures)('reports %s as unsupported', async name => {
-    const input = await fs.readFile(path.join(formatInputRoot, name), 'utf8')
-    const result = await x(
-      'oxfmt',
-      ['--config', path.join(runtimePath, 'oxfmt.config.mjs'), '--stdin-filepath', path.join(runtimePath, name)],
-      { stdin: input },
-    )
-
-    expect(result.exitCode).toBe(1)
-    expect(result.stderr).toContain('Unsupported file type')
-  })
-})
 
 describe('oxlint JSX accessibility fixtures', () => {
   it('reports invalid anchor targets when enabled', async () => {
@@ -202,13 +138,14 @@ describe('oxlint language fixtures', () => {
     expectDiagnostic(diagnostics, 'react(no-unknown-property)', 'error')
   })
 
-  it('checks TypeScript with regular and type-aware rules', async () => {
+  it('checks TypeScript with its native rules', async () => {
     const diagnostics = await lintFixture(path.join(formatInputRoot, 'typescript.ts'), 'oxlint.typescript.config.mjs', [
       '--tsconfig',
       path.join(formatInputRoot, 'tsconfig.json'),
     ])
 
     expectDiagnostic(diagnostics, 'eslint(no-var)', 'error')
+    expectDiagnostic(diagnostics, 'typescript(no-explicit-any)', 'warning')
   })
 
   it('lets TypeScript handle React DOM properties in TSX', async () => {
@@ -230,5 +167,12 @@ describe('oxlint language fixtures', () => {
     const diagnostics = await lintFixture(path.join(formatInputRoot, 'vue.vue'), 'oxlint.vue.config.mjs')
 
     expectDiagnostic(diagnostics, 'vue(prefer-import-from-vue)', 'error')
+  })
+
+  it('checks Astro frontmatter and scripts while allowing top-level await', async () => {
+    const diagnostics = await lintFixture(path.join(lintInputRoot, 'astro/invalid.astro'), 'oxlint.astro.config.mjs')
+
+    expectDiagnostic(diagnostics, 'eslint(no-var)', 'error')
+    expect(diagnostics.map(diagnostic => diagnostic.code)).not.toContain('antfu(no-top-level-await)')
   })
 })

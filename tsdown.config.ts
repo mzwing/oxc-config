@@ -7,7 +7,7 @@ export default defineConfig({
     index: 'src/index.ts',
     'js-plugins/*': 'src/js-plugins/*.ts',
     oxfmt: 'src/oxfmt.ts',
-    oxlint: 'src/oxlint.ts',
+    oxlint: 'src/oxlint/index.ts',
   },
   dts: true,
   shims: true,

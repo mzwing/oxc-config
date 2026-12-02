@@ -1,18 +1,10 @@
 import type { OxlintConfig } from 'oxlint'
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { afterEach, describe, expect, it } from 'vitest'
-import oxlint, { oxfmt } from '../src/index.js'
-
-const temporaryDirectories: string[] = []
-
-afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map(async directory => fs.rm(directory, { force: true, recursive: true })),
-  )
-})
+import { describe, expect, it } from 'vitest'
+import oxlint from '../../src/index.ts'
+import { useTempDir } from '../helpers.ts'
 
 function pluginNames(config: OxlintConfig): string[] {
   return (config.jsPlugins ?? []).map(plugin => (typeof plugin === 'string' ? plugin : plugin.name))
@@ -21,57 +13,6 @@ function pluginNames(config: OxlintConfig): string[] {
 function findRule(config: OxlintConfig, name: string): unknown {
   return config.overrides?.find(override => override.rules?.[name] !== undefined)?.rules?.[name]
 }
-
-describe('oxfmt', () => {
-  it('preserves the intentional Antfu-inspired defaults', () => {
-    const config = oxfmt()
-
-    expect(config).toMatchObject({
-      arrowParens: 'avoid',
-      jsxSingleQuote: false,
-      printWidth: 120,
-      proseWrap: 'preserve',
-      semi: false,
-      singleQuote: true,
-      sortPackageJson: true,
-      tabWidth: 2,
-      trailingComma: 'all',
-      useTabs: false,
-    })
-    expect(config.sortImports).toMatchObject({ newlinesBetween: false, sortSideEffects: false })
-  })
-
-  it('lets native options override defaults while extending ignores', () => {
-    const config = oxfmt({
-      ignores: ['generated'],
-      printWidth: 88,
-      singleQuote: false,
-      sortImports: { order: 'desc' },
-    })
-
-    expect(config.printWidth).toBe(88)
-    expect(config.singleQuote).toBe(false)
-    expect(config.ignorePatterns).toContain('generated')
-    expect(config.sortImports).toMatchObject({ order: 'desc', sortSideEffects: false })
-  })
-
-  it('supports functional ignores with replacement semantics', () => {
-    const config = oxfmt({
-      ignores: originals => {
-        expect(originals).toContain('**/node_modules')
-        return ['only-this']
-      },
-    })
-
-    expect(config.ignorePatterns).toEqual(['only-this'])
-  })
-
-  it('rejects the native ignorePatterns input in favor of ignores', () => {
-    expect(() => oxfmt({ ignorePatterns: ['generated'] } as never)).toThrow(
-      'Unsupported `ignorePatterns` option. Use `ignores` instead.',
-    )
-  })
-})
 
 describe('oxlint public behavior', () => {
   it('uses original defaults and resolved built-in integrations', () => {
@@ -85,6 +26,11 @@ describe('oxlint public behavior', () => {
     expect(pluginNames(config)).toEqual(
       expect.arrayContaining(['antfu', 'command', 'e18e', 'eslint-comments', 'jsdoc-extra', 'node-extra', 'regexp']),
     )
+    expect(pluginNames(config)).not.toContain('slop')
+    expect(pluginNames(config)).not.toContain('sonarjs')
+    expect(config.overrides?.filter(override => override.rules?.['unicorn/error-message'] !== undefined)).toHaveLength(
+      1,
+    )
   })
 
   it('merges and deduplicates native plugins', () => {
@@ -95,18 +41,18 @@ describe('oxlint public behavior', () => {
     expect(config.plugins?.filter(plugin => plugin === 'promise')).toHaveLength(1)
   })
 
-  it('auto-detects TypeScript and Vue from the consumer project', async () => {
-    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'oxc-config-detection-'))
+  it('auto-detects TypeScript, Vue, and Astro from the consumer project', async () => {
+    const cwd = await useTempDir('detection', { isolated: true })
     const originalCwd = process.cwd()
-    temporaryDirectories.push(cwd)
 
     try {
       process.chdir(cwd)
       const plain = oxlint({ gitignore: false, jsPlugins: false })
       expect(plain.plugins).not.toContain('typescript')
       expect(plain.plugins).not.toContain('vue')
+      expect(plain.overrides?.some(override => override.files?.includes('**/*.astro'))).toBe(false)
 
-      for (const packageName of ['typescript', 'vue', 'vite', 'next']) {
+      for (const packageName of ['typescript', 'vue', 'astro', 'vite', 'next']) {
         const packagePath = path.join(cwd, 'node_modules', packageName)
         await fs.mkdir(packagePath, { recursive: true })
         await Promise.all([
@@ -121,6 +67,14 @@ describe('oxlint public behavior', () => {
         { allowConstantExport: boolean; allowExportNames: string[] },
       ]
       expect(detected.plugins).toEqual(expect.arrayContaining(['typescript', 'vue']))
+      expect(
+        detected.overrides?.find(override => override.files?.length === 1 && override.files[0] === '**/*.astro'),
+      ).toMatchObject({
+        globals: { Astro: 'readonly', Fragment: 'readonly' },
+      })
+      expect(
+        detected.overrides?.find(override => override.rules?.['typescript/no-explicit-any'] !== undefined)?.files,
+      ).toContain('**/*.astro')
       expect(refreshRule[1].allowConstantExport).toBe(true)
       expect(refreshRule[1].allowExportNames).toContain('metadata')
     } finally {
@@ -141,8 +95,12 @@ describe('oxlint public behavior', () => {
       react: { jsPlugin: false },
       typescript: false,
     })
-    expect(pluginNames(selective)).not.toEqual(expect.arrayContaining(['jsdoc-extra', 'node-extra', 'react-x']))
+    expect(pluginNames(selective)).not.toContain('jsdoc-extra')
+    expect(pluginNames(selective)).not.toContain('node-extra')
+    expect(pluginNames(selective)).not.toContain('react-x')
     expect(selective.plugins).toEqual(expect.arrayContaining(['jsdoc', 'node', 'react']))
+    expect(findRule(selective, 'react/purity')).toBe('warn')
+    expect(findRule(selective, 'react/void-use-memo')).toBe('error')
   })
 
   it('appends additional JS plugins and rejects conflicts', () => {
@@ -165,18 +123,45 @@ describe('oxlint public behavior', () => {
     ).toThrow('`additionalJsPlugins` cannot be used')
   })
 
-  it.each(['angular', 'solid', 'unocss'] as const)('rejects %s when JS plugins are disabled', integration => {
-    expect(() => oxlint({ [integration]: true, gitignore: false, jsPlugins: false, typescript: false })).toThrow(
-      'requires JS plugins',
-    )
+  it.each(['angular', 'antislop', 'solid', 'unocss'] as const)(
+    'rejects %s when JS plugins are disabled',
+    integration => {
+      expect(() => oxlint({ [integration]: true, gitignore: false, jsPlugins: false, typescript: false })).toThrow(
+        'requires JS plugins',
+      )
+    },
+  )
+
+  it('supports the opt-in antislop integration and sub-options', () => {
+    const config = oxlint({ antislop: true, gitignore: false, typescript: false })
+    expect(pluginNames(config)).toEqual(expect.arrayContaining(['slop', 'sonarjs']))
+    expect(findRule(config, 'slop/no-em-dash')).toBe('error')
+    expect(findRule(config, 'sonarjs/cognitive-complexity')).toEqual(['error', 15])
+
+    const selective = oxlint({
+      antislop: {
+        cognitiveComplexity: false,
+        overrides: { 'slop/no-jargon': 'off' },
+        slop: { inspection: 'uncommitted' },
+        sonarjs: false,
+      },
+      gitignore: false,
+      typescript: false,
+    })
+    expect(pluginNames(selective)).toContain('slop')
+    expect(pluginNames(selective)).not.toContain('sonarjs')
+    expect(findRule(selective, 'sonarjs/cognitive-complexity')).toBeUndefined()
+    expect(findRule(selective, 'slop/no-jargon')).toBe('off')
+    expect(selective.settings).toEqual({ slop: { cwd: process.cwd(), inspection: 'uncommitted' } })
   })
 
   it('restores integration overrides and Antfu rule aliases', () => {
     const config = oxlint({
+      astro: { overrides: { 'no-console': 'off' } },
       gitignore: false,
       imports: { overrides: { 'import/no-named-default': 'off' } },
       nextjs: { overrides: { 'next/no-img-element': 'off' } },
-      react: { overrides: { 'react/no-forward-ref': 'off' } },
+      react: { overrides: { 'react/no-forward-ref': 'off', 'react/purity': 'off' } },
       rules: {
         'ts/no-floating-promises': 'warn',
         'typescript/consistent-type-definitions': 'error',
@@ -197,6 +182,13 @@ describe('oxlint public behavior', () => {
     expect(findRule(config, 'vitest/no-focused-tests')).toBe('off')
     expect(findRule(config, 'nextjs/no-img-element')).toBe('off')
     expect(findRule(config, 'react-x/no-forward-ref')).toBe('off')
+    expect(findRule(config, 'react/purity')).toBe('off')
+    expect(
+      config.overrides?.find(override => override.files?.length === 1 && override.files[0] === '**/*.astro')?.rules,
+    ).toMatchObject({
+      'antfu/no-top-level-await': 'off',
+      'no-console': 'off',
+    })
   })
 
   it('can disable automatic user rule aliases', () => {
@@ -248,11 +240,13 @@ describe('oxlint public behavior', () => {
     })
     const erasable = oxlint({ gitignore: false, typescript: { erasableOnly: true } })
 
-    expect(pluginNames(unicorn)).toContain('unicorn-js')
+    expect(pluginNames(unicorn).filter(name => name === 'unicorn-js')).toHaveLength(1)
+    expect(unicorn.overrides?.filter(override => override.rules?.['unicorn-js/no-null'] !== undefined)).toHaveLength(1)
     expect(unicorn.plugins).not.toContain('unicorn')
     expect(findRule(unicorn, 'unicorn-js/no-null')).toBe('off')
     expect(pluginNames(erasable)).toContain('erasable-syntax-only')
     expect(findRule(erasable, 'erasable-syntax-only/enums')).toBe('error')
+    expect(findRule(erasable, 'erasable-syntax-only/export-aliases')).toBe('error')
     expect(() =>
       oxlint({ gitignore: false, jsPlugins: false, typescript: false, unicorn: { allRecommended: true } }),
     ).toThrow('requires JS plugins')
@@ -355,8 +349,7 @@ describe('oxlint public behavior', () => {
   })
 
   it('restores gitignore, recursive ignore, and gitmodule handling', async () => {
-    const cwd = path.resolve('.temp/config-gitignore-test')
-    temporaryDirectories.push(cwd)
+    const cwd = await useTempDir('gitignore')
     await fs.mkdir(path.join(cwd, 'packages/example'), { recursive: true })
     await fs.mkdir(path.join(cwd, 'packages/skipped'), { recursive: true })
     await Promise.all([

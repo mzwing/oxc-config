@@ -1,4 +1,4 @@
-export { oxfmt, oxfmtDefaults } from './oxfmt.js'
-export type { OxfmtOptions } from './oxfmt.js'
-export { oxlint, oxlint as default } from './oxlint.js'
-export type * from './types.js'
+export { oxfmt, oxfmtDefaults } from './oxfmt.ts'
+export type { OxfmtOptions } from './oxfmt.ts'
+export { oxlint, oxlint as default } from './oxlint/index.ts'
+export type * from './types.ts'

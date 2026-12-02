@@ -1,5 +1,4 @@
-import type { MigrationOptions } from '../types.js'
-import fs from 'node:fs'
+import type { MigrationOptions } from '../types.ts'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
@@ -26,14 +25,17 @@ const vscodeCodeActions = {
   'source.organizeImports': 'never',
 } as const
 
-export async function updateVscodeSettings(result: MigrationOptions): Promise<void> {
-  if (!result.updateVscodeSettings) return
+export async function updateVscodeSettings(options: MigrationOptions): Promise<void> {
+  if (!options.updateVscodeSettings) return
 
   const directory = path.join(process.cwd(), '.vscode')
   const settingsPath = path.join(directory, 'settings.json')
   await fsp.mkdir(directory, { recursive: true })
 
-  let content = fs.existsSync(settingsPath) ? await fsp.readFile(settingsPath, 'utf8') : '{}\n'
+  let content = await fsp.readFile(settingsPath, 'utf8').catch((error: NodeJS.ErrnoException): string => {
+    if (error.code === 'ENOENT') return '{}\n'
+    throw error
+  })
   const current = parse(content) as Record<string, unknown>
   const existingActions =
     typeof current['editor.codeActionsOnSave'] === 'object' && current['editor.codeActionsOnSave'] !== null

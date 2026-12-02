@@ -8,7 +8,28 @@ export interface OptionsOverrides {
   overrides?: Rules
 }
 
-interface FlatGitignoreOptions {
+export interface OptionsSlop {
+  cwd?: string
+  inspection?:
+    | 'full'
+    | 'uncommitted'
+    | 'recent-changes'
+    | {
+        mode: 'full' | 'uncommitted'
+      }
+    | {
+        mode: 'recent-changes'
+        tracebackCommits?: number
+      }
+}
+
+export interface OptionsAntislop extends OptionsOverrides {
+  cognitiveComplexity?: number | false
+  slop?: boolean | OptionsSlop
+  sonarjs?: boolean
+}
+
+export interface FlatGitignoreOptions {
   cwd?: string
   files?: string | string[]
   filesGitModules?: string | string[]
@@ -64,6 +85,8 @@ export interface OptionsUnoCSS extends OptionsOverrides {
 export interface OptionsConfig {
   additionalJsPlugins?: ExternalPluginEntry[]
   angular?: boolean | OptionsOverrides
+  antislop?: boolean | OptionsAntislop
+  astro?: boolean | OptionsOverrides
   autoRenamePlugins?: boolean
   e18e?: boolean | OptionsE18e
   gitignore?: boolean | FlatGitignoreOptions

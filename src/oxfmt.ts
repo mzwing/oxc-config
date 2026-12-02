@@ -1,8 +1,8 @@
 import type { Ignores } from './types.ts'
 import type { OxfmtConfig, SortImportsConfig } from 'oxfmt'
-import { GLOB_EXCLUDE } from './globs.ts'
+import { defaultExcludeGlobs } from './globs.ts'
 
-/** Drops Oxfmt's index signatures so unknown keys are rejected instead of silently accepted. */
+/** Strip index signatures so unknown keys fail typechecking */
 type KnownOxfmtConfig = {
   [
     Key in keyof OxfmtConfig as string extends Key
@@ -57,7 +57,8 @@ export function oxfmt(options: OxfmtOptions = {}): OxfmtConfig {
   return {
     ...oxfmtDefaults,
     ...nativeOptions,
-    ignorePatterns: typeof ignores === 'function' ? ignores([...GLOB_EXCLUDE]) : [...GLOB_EXCLUDE, ...ignores],
+    ignorePatterns:
+      typeof ignores === 'function' ? ignores([...defaultExcludeGlobs]) : [...defaultExcludeGlobs, ...ignores],
     sortImports: resolvedSortImports,
   }
 }
